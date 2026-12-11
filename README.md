@@ -2,7 +2,7 @@
 
 A solar-powered coop door that opens and closes on a GPS schedule, closes when a camera sees a predator, and can be watched and controlled from a website.
 
-Senior capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller: the control logic, wiring, GPS timekeeping and the tests for them.**
+Senior capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller (control logic, wiring, GPS timekeeping and their tests) and modeled the door mechanism in Onshape.**
 
 **Live dashboard:** [chicken-coop-observation.vercel.app](https://chicken-coop-observation.vercel.app/)
 **Final presentation:** [docs/final-presentation.pdf](docs/final-presentation.pdf) (45 slides: wiring, control logic, power, mechanical, AI, tests)
@@ -96,12 +96,14 @@ Board: ESP32-S3-DevKitC-1 N16R8. Signal pins are 3.3 V only.
 | GPS time | Compared it with the real time | Passed outside; no satellite signal inside the lab |
 | Schedule without internet | 6 a.m. and 6 p.m. with Wi-Fi off | Passed |
 
-### What went wrong, and what I learned
+### Challenges and fixes
 
-- **Five ESP32 boards burned out.** The signal pins only take 3.3 V, and one slip with a probe or one wire in the wrong spot destroyed a board. Next time: a fuse and input protection from day one, and checking the 5 V rail before plugging in a board.
-- **Wires were hard to tell apart,** so I traced each one by hand. Next time: color-coded wiring.
-- **The motor ran backwards,** so I swapped the two motor pins in the code.
-- **No GPS signal indoors,** so the schedule was tested outside.
+| Challenge | Cause | Fix | Result |
+|---|---|---|---|
+| **Protecting the controller** | The ESP32's signal pins only take 3.3 V. Five boards were lost during the build to probe slips, a wire in the wrong spot and a failed buck converter. | Traced each failure to its cause. Kept the 12 V motor wiring separate from the 5 V logic, and made checking the 5 V rail a required step before connecting a board. | The final build keeps 12 V and 5 V wiring separate. v2 adds a fuse and input protection. |
+| **Tracing the wiring** | Many same-colored jumper wires on one breadboard. | Traced and verified every connection against the pin table by hand. | Wiring matched the pin table. Next build uses color-coded wires. |
+| **Motor direction** | The motor leads were reversed relative to the code. | Swapped the two motor driver pins in the firmware instead of rewiring. | Correct direction with no rewiring. Next time: check direction before mounting. |
+| **GPS indoors** | The GPS module can't see satellites inside the lab. | Tested the schedule outdoors, and added a fake clock (`TEST_HOUR`) for indoor demos. | Schedule verified outside; demos work anywhere. |
 
 ## The AI and the website (a teammate's work)
 
@@ -130,7 +132,7 @@ Board: ESP32-S3-DevKitC-1 N16R8. Signal pins are 3.3 V only.
 
 ## Mechanical design
 
-A worm gear motor turns a pinion along a gear rack to slide the 12 × 12 in door sideways on rollers in a U-channel track. The team modeled it in Onshape.
+A worm gear motor turns a pinion along a gear rack to slide the 12 × 12 in door sideways on rollers in a U-channel track. I modeled the mechanism in Onshape, including the motor mount, pinion and door assembly, with custom FeatureScript features. The team built it from the model. [View the CAD model](https://cad.onshape.com/documents/e8cfc05a87e29f0d4e452059/w/d644112ce222ffe401f05c87/e/36215b23c55766e2477a3104).
 
 <p>
   <img src="media/gifs/cad-model.gif" width="49%" alt="Onshape model of the pinion turning along the rack">
