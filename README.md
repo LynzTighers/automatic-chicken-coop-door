@@ -1,0 +1,157 @@
+# Automatic Chicken Coop Door
+
+A solar-powered coop door that opens and closes on a GPS schedule, closes when a camera sees a predator, and can be watched and controlled from a website.
+
+Senior capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller: the control logic, wiring, GPS timekeeping and the tests for them.**
+
+**Live dashboard:** [chicken-coop-observation.vercel.app](https://chicken-coop-observation.vercel.app/)
+**Final presentation:** [docs/final-presentation.pdf](docs/final-presentation.pdf) (45 slides: wiring, control logic, power, mechanical, AI, tests)
+
+<p>
+  <img src="media/gifs/door-moving.gif" width="49%" alt="The door sliding along its rack and track">
+  <img src="media/photos/full-prototype.jpg" width="49%" alt="The full prototype: door, rack, camera and solar panel on a plywood wall">
+</p>
+
+## The problem
+
+The client keeps chickens in Ohio. The old coop door used a light sensor, which the neighbor's garage light kept setting off, and it couldn't report whether it was open or closed. A door left open at night lets in raccoons and foxes.
+
+The client wanted a door that:
+- runs by itself, with no trips outside
+- can be checked and controlled from a phone
+- is easy enough for the whole family to use
+- runs on battery and solar
+- doesn't use a light sensor
+
+## How it works
+
+```
+Solar panel → charge controller → 12 V LiFePO4 battery
+                                        ├── 12 V → motor driver (Cytron MDD3A) → worm gear motor → door
+                                        └── buck converter → 5 V → ESP32-S3 and Raspberry Pi
+
+GPS ──────────► ESP32-S3 ◄──── limit switches, push button
+                  ▲
+Camera → Raspberry Pi (AI) ──► website
+```
+
+The work is split between two boards on purpose:
+- **ESP32-S3 (my part):** the only board that moves the motor. It runs the schedule, reads the limit switches and button, and handles jams.
+- **Raspberry Pi (a teammate's part):** runs the camera, the predator-detection AI and the website connection. It can ask the ESP32 to close, but the ESP32 decides.
+
+**If the Pi, the Wi-Fi or the website fails, the door keeps working on its own.**
+
+## My part: the ESP32 controller
+
+Code: [`firmware/esp32/src/main.cpp`](firmware/esp32/src/main.cpp) (C++, Arduino framework, PlatformIO)
+
+<p>
+  <img src="media/photos/control-box-inside.jpg" width="32%" alt="Inside the control box: ESP32-S3, GPS antenna, motor driver, charge controller and Raspberry Pi">
+  <img src="media/photos/gps-module.jpg" width="32%" alt="GPS module and antenna on the breadboard">
+  <img src="media/photos/serial-monitor-gps-time.jpg" width="32%" alt="Serial monitor printing GPS time in Eastern time with the door state and limit switches">
+</p>
+
+### Behavior
+
+| Event | Door closed | Door open | Door opening | Door closing |
+|---|---|---|---|---|
+| 6 a.m. | Opens | Stays open | Keeps opening | Finishes closing, then opens |
+| 6 p.m. | Stays closed | Closes | Reverses and closes | Keeps closing |
+| Button pressed | Opens | Closes | Reverses and closes | Reverses and opens |
+| Reaches open switch | – | – | Stops, now open | – |
+| Reaches closed switch | – | – | – | Stops, now closed |
+| Internet goes out | No effect | No effect | No effect | No effect |
+
+### Design decisions
+
+| Decision | Why |
+|---|---|
+| **GPS for the time** | Real time with no internet, and no light sensor to be fooled by the neighbor's light. |
+| **Normally closed limit switches** | A broken wire reads as "pressed," so the motor stops instead of running past the end. |
+| **Both switches pressed = lockout** | The door can't be fully open and fully closed at once, so that means a wiring fault. |
+| **20-second motor limit** | A full trip takes 9 to 13 seconds. If it hasn't reached a switch by 20, it stops, waits 3 seconds and tries once more. A second failure locks it out until the power is cycled. |
+| **Worm gear motor** | Hard to push backwards, so the door stays shut without power. |
+| **State machine** | Four states (closed, opening, open, closing) make every event's result predictable and testable. |
+
+### Wiring
+
+| ESP32-S3 pin | Connected to |
+|---|---|
+| 6 | Open limit switch (normally closed, to GND) |
+| 7 | Closed limit switch (normally closed, to GND) |
+| 11 | Push button (to GND) |
+| 13, 18 | Motor driver inputs M1A and M1B |
+| 46 | GPS module TX |
+| 5V, GND | Buck converter output |
+
+Board: ESP32-S3-DevKitC-1 N16R8. Signal pins are 3.3 V only.
+
+### Tests
+
+| Test | How | Result |
+|---|---|---|
+| Control logic | Pressed the button and switches, watched the serial monitor | Passed |
+| Limit switches | Ran the door 3 times each way | Passed |
+| Jam and timeout | Unplugged a motor wire so the door couldn't move | Passed: stopped, retried, locked out |
+| GPS time | Compared it with the real time | Passed outside; no satellite signal inside the lab |
+| Schedule without internet | 6 a.m. and 6 p.m. with Wi-Fi off | Passed |
+
+### What went wrong, and what I learned
+
+- **Five ESP32 boards burned out.** The signal pins only take 3.3 V, and one slip with a probe or one wire in the wrong spot destroyed a board. Next time: a fuse and input protection from day one, and checking the 5 V rail before plugging in a board.
+- **Wires were hard to tell apart,** so I traced each one by hand. Next time: color-coded wiring.
+- **The motor ran backwards,** so I swapped the two motor pins in the code.
+- **No GPS signal indoors,** so the schedule was tested outside.
+
+## The AI and the website (a teammate's work)
+
+> **This part isn't mine.** The predator-detection AI, the Raspberry Pi software and the website were built by a teammate, who owns that code and keeps it in a private repository. I describe it here because it's part of how the whole system works. The dashboard above is public.
+
+<p>
+  <img src="media/photos/dashboard-chicken-detection.jpg" width="49%" alt="Dashboard showing the live camera with a chicken detected and the door status">
+  <img src="media/photos/door-and-dashboard.jpg" width="49%" alt="The dashboard on a laptop next to the prototype door">
+</p>
+
+**From camera to door:**
+1. A USB camera sends images to the Raspberry Pi.
+2. An object-detection model (ONNX, eight animal classes) finds animals and scores how sure it is.
+3. A policy checks the score against a threshold and makes sure the image is fresh.
+4. If it's a predator, the Pi asks the ESP32 to close the door.
+5. Detections, camera images and door status go to the website (Flask and SQLite on the Pi, React dashboard on Vercel).
+
+**Results the team recorded:**
+
+| Check | Result |
+|---|---|
+| Speed on the Pi | 0.34 s per image (95th percentile) |
+| Skunk photo, close and release | 39 of 39 correct |
+| Wrong close requests: blank / chicken / people photos | 1 of 39 / 0 of 39 / 0 of 39 |
+| Live system, Dec 8 | Dashboard received live camera data |
+
+## Mechanical design
+
+A worm gear motor turns a pinion along a gear rack to slide the 12 × 12 in door sideways on rollers in a U-channel track. The team modeled it in Onshape.
+
+<p>
+  <img src="media/gifs/cad-model.gif" width="49%" alt="Onshape model of the pinion turning along the rack">
+  <img src="media/photos/door-mechanism.jpg" width="49%" alt="The built door with its rack, motor mount and track">
+</p>
+
+## What's next
+
+- **v2.0:** my own Raspberry Pi and app code, and new Pi-to-ESP32 wiring. The ESP32 code here has no Pi connection yet, so it runs on the schedule, button and switches alone.
+- Close automatically if the door missed 6 p.m. (for example, after a power cut).
+- Calculate sunrise and sunset from GPS instead of fixed times, and handle daylight saving time.
+- Current sensing to catch a jam faster than the 20-second limit.
+- Test outdoors over a winter at the client's coop.
+
+## Repository
+
+```
+firmware/esp32/   ESP32-S3 controller (PlatformIO)
+docs/             Final presentation (PDF)
+media/photos/     Build and test photos
+media/gifs/       Door moving, CAD model
+```
+
+To build: install [PlatformIO](https://platformio.org/), then run `pio run` in `firmware/esp32`.

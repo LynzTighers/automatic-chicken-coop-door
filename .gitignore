@@ -1,0 +1,6 @@
+# Raw files waiting to be sorted (original photos with location data, full videos)
+_inbox/
+
+# PlatformIO build output
+.pio/
+.vscode/
