@@ -339,7 +339,7 @@ body.embed .bench{border-radius:0}
       <li><b>Button (GPIO 11):</b> sends the door the other way, even mid-trip. If you close it during the day, the ESP32 won't reopen it until the next morning.</li>
     </ul>
     <div class="legend">
-      <span><i style="background:#D23B33"></i>12 V</span><span><i style="background:#EC8A2C"></i>5 V</span><span><i style="background:#FF9E80"></i>3.3 V</span><span><i style="background:#1E2225"></i>Ground</span>
+      <span><i style="background:#D23B33"></i>12 V</span><span><i style="background:#EC8A2C"></i>5 V</span><span><i style="background:#1E2225"></i>Ground</span>
       <span><i style="background:#E8BE1E"></i>GPIO 13 → M1A</span><span><i style="background:#2F9C55"></i>GPIO 18 → M1B</span>
       <span><i style="background:#3D8BE0"></i>GPIO 6 open switch</span><span><i style="background:#9B6BD6"></i>GPIO 7 closed switch</span>
       <span><i style="background:#E05C9F"></i>GPIO 11 button</span><span><i style="background:#1FB5A8"></i>GPS TX → GPIO 46</span>
@@ -358,7 +358,7 @@ if (Q.has('embed')) document.body.classList.add('embed');
 // ---------- ESP32 J1 / J3 headers (real DevKitC-1 order) ----------
 const J1 = ['3V3','3V3','RST','4','5','6','7','15','16','17','18','8','3','46','9','10','11','12','13','14','5V','GND'];
 const J3 = ['GND','TX','RX','1','2','42','41','40','39','38','37','36','35','0','45','48','47','21','20','19','GND','GND'];
-const USED = {'3V3#0':1,'6':1,'7':1,'18':1,'46':1,'11':1,'13':1,'5V':1,'GND#21':1,'J3GND#0':1,'J3GND#20':1};
+const USED = {'6':1,'7':1,'18':1,'46':1,'11':1,'13':1,'5V':1,'GND#21':1,'J3GND#0':1,'J3GND#20':1};
 const pinX = i => 350 + 18 * i;
 (function drawPins(){
   const g = $('espPins');
@@ -395,7 +395,7 @@ const W = [
   {id:'m1b', c:'g', w:3, pts:[[530,574],[530,540],[762,540],[762,390],[800,390]], tip:'ESP32 GPIO 18 → MDD3A M1B (HIGH = close)', lbl:['GPIO 18',600,536]},
   {id:'mta', c:'w', w:4, pts:[[1020,341],[1490,341],[1490,522],[1480,522]], tip:'MDD3A OUT A → motor lead', lbl:['motor',1150,334]},
   {id:'mtb', c:'n', w:4, pts:[[1020,366],[1502,366],[1502,536],[1480,536]], tip:'MDD3A OUT B → motor lead'},
-  {id:'g33', c:'l', w:3, pts:[[350,574],[350,545],[280,545],[280,630],[240,630]], tip:'ESP32 3V3 → GPS VCC', lbl:['3.3 V',262,560]},
+  {id:'g33', c:'o', w:3, pts:[[270,470],[270,630],[240,630]], tip:'5 V from the buck → GPS VCC', lbl:['5 V',276,560], dot:[270,470]},
   {id:'ggn', c:'k', w:3, pts:[[240,655],[292,655],[292,752],[350,752],[350,716]], tip:'GPS GND → ESP32 GND'},
   {id:'gtx', c:'t', w:3, pts:[[240,680],[304,680],[304,555],[584,555],[584,574]], tip:'GPS TX → ESP32 GPIO 46 (time, 9600 baud)', lbl:['GPIO 46',470,550], data:true},
   {id:'btn', c:'m', w:3, pts:[[615,775],[615,765],[776,765],[776,548],[638,548],[638,574]], tip:'Button → ESP32 GPIO 11 (pull-up, LOW = pressed)', lbl:['GPIO 11',700,760]},
