@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automatic Chicken Coop Door: live wiring and door simulator</title>
+<meta name="description" content="Interactive simulator of an ESP32-S3 automatic chicken coop door: real wiring, GPS schedule, limit switches and jam lockout.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#10171A; --panel:#172227; --bench:#141D21; --dot:#22313A; --ink:#DFE7E4; --muted:#91A2A6; --line:#2B3A41;
+  --accent:#E6A43C; --signal:#6FB0DE; --good:#5DBB84; --bad:#F06B61; --flow:#3FEAFF; --casing:rgba(225,232,235,.55);
+  --f-display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --f-body:'IBM Plex Sans',system-ui,'Segoe UI',sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5}
+.app{max-width:1560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;margin:0}
+h1{font-size:32px;line-height:1.05}
+h2{font-size:16px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+p{margin:0}
+a{color:var(--signal)}
+.eyebrow{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.intro{color:var(--muted);max-width:90ch;font-size:13.5px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.clock{display:flex;align-items:center;gap:12px}
+.clock .t{font-family:var(--f-display);font-size:44px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.clock .s{font-family:var(--f-mono);font-size:12px;color:var(--muted);line-height:1.3}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.big{font-size:15px;font-weight:600;padding:10px 14px;background:#24343B}
+button.warn[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff}
+button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.bench{border-radius:8px;background:var(--bench);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:16px 16px;overflow:auto}
+.bench svg{display:block;width:100%;height:auto;min-width:900px}
+.hint{font-size:12px;color:var(--muted)}
+.wire .casing{fill:none;stroke:var(--casing);stroke-linecap:round;stroke-linejoin:round}
+.wire .core{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.wire .halo{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .15s}
+.wire.on .halo{opacity:.45}
+.wire .flow{fill:none;stroke:var(--flow);stroke-linecap:round;stroke-dasharray:2 11;opacity:0}
+.wire.flowing .flow{opacity:.95}
+.wire.data .flow{stroke:#FFFFFF;stroke-dasharray:5 14}
+.wire.dead{opacity:.4}
+.wire.dead .core{stroke-dasharray:6 6}
+.wire.dim{opacity:.55}
+.wire:hover .casing{stroke:var(--accent)}
+.wlabel{font-family:var(--f-mono);font-size:10.5px;fill:var(--ink);paint-order:stroke;stroke:var(--bench);stroke-width:4px}
+.serial{font-family:var(--f-mono);font-size:11.5px;line-height:1.45;background:#0B1113;border:1px solid var(--line);border-radius:7px;padding:8px 10px;height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:#BFD3CC}
+.serial .err{color:var(--bad)}
+.serial .evt{color:var(--accent)}
+.rows{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px}
+.rows dt{color:var(--muted)}
+.rows dd{margin:0;font-family:var(--f-mono);font-size:12.5px}
+.state{font-family:var(--f-display);font-size:34px;font-weight:700;line-height:1}
+.state.moving{color:var(--accent)}.state.lock{color:var(--bad)}.state.ok{color:var(--good)}
+.notes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);max-width:95ch}
+.notes b{color:var(--ink);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{flex:none;width:22px;height:6px;border-radius:3px;box-shadow:0 0 0 1.5px var(--casing)}
+/* embed: just the drawing, for the README recording */
+body.embed .app{max-width:none;padding:0}
+body.embed .hide-embed{display:none !important}
+body.embed .grid{display:block}
+body.embed .bench{border-radius:0}
+@media (prefers-reduced-motion: reduce){.wire .flow{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top hide-embed">
+    <div>
+      <p class="eyebrow">ESP32-S3 · OSU ECE capstone · Team 21</p>
+      <h1>Automatic Chicken Coop Door: live wiring</h1>
+      <p class="intro">The real parts, wired the way the prototype was built. The ESP32 here runs the same rules as <a href="https://github.com/LynzTighers/automatic-chicken-coop-door/blob/main/firmware/esp32/src/main.cpp">my firmware</a>: open at 6 a.m., close at 6 p.m., stop on the limit switches, retry once after 20 s, then lock out. Press the button, skip ahead, or break something.</p>
+    </div>
+    <div class="clock">
+      <div class="t" id="clk">05:58</div>
+      <div class="s"><span id="clkSub">Eastern · GPS time</span><br><span id="sunTxt">night</span></div>
+      <div class="btns" role="group" aria-label="Speed">
+        <button data-speed="0">Pause</button>
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="4">4×</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="bench" aria-label="Wiring and door">
+<svg id="svg" viewBox="0 0 1600 900" role="img" aria-label="ESP32 wiring with a sliding coop door">
+<defs>
+  <pattern id="cells" width="41" height="34" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="38" height="31" fill="#203C66"/><path d="M1.5 12H39.5M1.5 23H39.5" stroke="#5A77A3" stroke-width=".7"/><path d="M20.5 1.5V32.5" stroke="#5A77A3" stroke-width=".5"/></pattern>
+  <pattern id="pcbgrid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern>
+  <pattern id="holes" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.3" fill="#A88A55"/></pattern>
+  <pattern id="boards" width="540" height="40" patternUnits="userSpaceOnUse"><rect width="540" height="40" fill="#8A6A45"/><path d="M0 39.5H540" stroke="#5E4529" stroke-width="2"/><path d="M40 12C120 9 200 15 300 11S470 14 540 10" stroke="#7A5C3A" fill="none"/></pattern>
+  <linearGradient id="ply" x1="0" x2="1"><stop offset="0" stop-color="#D9B98A"/><stop offset=".5" stop-color="#E6CCA2"/><stop offset="1" stop-color="#D2AF7E"/></linearGradient>
+  <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9CFD3"/><stop offset="1" stop-color="#8E979C"/></linearGradient>
+</defs>
+
+<!-- SOLAR PANEL -->
+<g>
+  <rect x="40" y="40" width="250" height="150" rx="4" fill="#BFC7CB" stroke="#7E888D"/>
+  <rect x="48" y="48" width="234" height="134" fill="url(#cells)"/>
+  <rect x="48" y="48" width="234" height="134" fill="none" stroke="#11284A" stroke-width="1.5"/>
+  <circle id="sun" cx="262" cy="64" r="11" fill="#FFD25A" opacity="0"/>
+  <text x="56" y="172" font-family="var(--f-display)" font-size="15" font-weight="600" fill="#E9EEF4">Solar panel · 20 W</text>
+  <rect x="276" y="86" width="16" height="48" rx="2" fill="#1A1C1E"/>
+</g>
+
+<!-- AG103 CHARGE CONTROLLER -->
+<g>
+  <rect x="340" y="40" width="220" height="150" rx="6" fill="#D9B97A" stroke="#8C6F3A"/>
+  <rect x="340" y="40" width="220" height="150" rx="6" fill="url(#holes)" opacity=".55"/>
+  <rect x="392" y="78" width="116" height="64" rx="3" fill="#15181A"/>
+  <text x="450" y="104" text-anchor="middle" font-family="var(--f-display)" font-size="17" font-weight="700" fill="#E8ECEE">AG103</text>
+  <text x="450" y="120" text-anchor="middle" font-family="var(--f-mono)" font-size="8.5" fill="#AAB3B8">PWM solar charge</text>
+  <text x="450" y="132" text-anchor="middle" font-family="var(--f-mono)" font-size="8.5" fill="#AAB3B8">controller</text>
+  <circle id="chgLed" cx="530" cy="60" r="5" fill="#3A2A12"/>
+  <text x="350" y="60" font-family="var(--f-mono)" font-size="9" fill="#4A3A1C">PV</text>
+  <text x="550" y="178" text-anchor="end" font-family="var(--f-mono)" font-size="9" fill="#4A3A1C">BAT</text>
+</g>
+
+<!-- BATTERY -->
+<g>
+  <rect x="610" y="40" width="230" height="150" rx="6" fill="#222629" stroke="#0E1012"/>
+  <rect x="610" y="40" width="230" height="24" rx="6" fill="#2E3337"/>
+  <text x="725" y="118" text-anchor="middle" font-family="var(--f-display)" font-size="30" font-weight="700" fill="#E4E8EA">12 V</text>
+  <text x="725" y="140" text-anchor="middle" font-family="var(--f-mono)" font-size="10" fill="#AEB6BA">SEALED LEAD-ACID BATTERY</text>
+  <text x="626" y="92" font-family="var(--f-display)" font-size="16" font-weight="700" fill="#FF8A7A">+</text>
+  <text x="627" y="128" font-family="var(--f-display)" font-size="16" font-weight="700" fill="#E4E8EA">−</text>
+  <g fill="#B9C0C4" stroke="#6B7378"><rect x="672" y="186" width="16" height="8" rx="1"/><rect x="694" y="186" width="16" height="8" rx="1"/><rect x="764" y="186" width="16" height="8" rx="1"/><rect x="784" y="186" width="16" height="8" rx="1"/></g>
+  <text x="680" y="181" text-anchor="middle" font-family="var(--f-mono)" font-size="8" fill="#FF8A7A">+</text>
+  <text x="782" y="181" text-anchor="middle" font-family="var(--f-mono)" font-size="8" fill="#E4E8EA">−</text>
+</g>
+
+<!-- RASPBERRY PI (teammate's) -->
+<g opacity=".7">
+  <rect x="880" y="40" width="290" height="150" rx="8" fill="none" stroke="#4E8F5F" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <rect x="896" y="56" width="120" height="78" rx="5" fill="#1F6B3A"/>
+  <rect x="896" y="56" width="120" height="78" rx="5" fill="url(#pcbgrid)"/>
+  <rect x="930" y="78" width="34" height="34" rx="2" fill="#B7BEC2"/>
+  <circle cx="1080" cy="92" r="20" fill="#26292C" stroke="#555"/><circle cx="1080" cy="92" r="9" fill="#2C4E7A" stroke="#89A"/>
+  <text x="896" y="156" font-family="var(--f-display)" font-size="15" font-weight="600" fill="#CFE3D5">Raspberry Pi + camera: AI predator watch</text>
+  <text x="896" y="174" font-family="var(--f-mono)" font-size="9" fill="#93AF9C">teammate's work · not wired to the ESP32 in v1</text>
+</g>
+
+<!-- READOUT -->
+<g>
+  <rect x="1196" y="40" width="390" height="150" rx="8" fill="#0B1113" stroke="#2B3A41"/>
+  <text x="1212" y="64" font-family="var(--f-mono)" font-size="10" fill="#6F8388">SERIAL MONITOR · 115200</text>
+  <text id="rdTime" x="1212" y="98" font-family="var(--f-display)" font-size="30" font-weight="600" fill="#E6EEEB">06:00</text>
+  <text id="rdState" x="1574" y="98" text-anchor="end" font-family="var(--f-display)" font-size="30" font-weight="700" fill="#5DBB84">CLOSED</text>
+  <text id="rdL1" x="1212" y="126" font-family="var(--f-mono)" font-size="12" fill="#BFD3CC"></text>
+  <text id="rdL2" x="1212" y="148" font-family="var(--f-mono)" font-size="12" fill="#BFD3CC"></text>
+  <text id="rdL3" x="1212" y="170" font-family="var(--f-mono)" font-size="12" fill="#BFD3CC"></text>
+</g>
+
+<!-- BUCK CONVERTER -->
+<g>
+  <rect x="40" y="250" width="220" height="130" rx="6" fill="#18355E" stroke="#0D1F38"/>
+  <rect x="40" y="250" width="220" height="130" rx="6" fill="url(#pcbgrid)"/>
+  <rect x="62" y="300" width="36" height="36" rx="3" fill="#3B4247"/><text x="80" y="322" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#C8CDD0">220</text>
+  <rect x="112" y="300" width="36" height="36" rx="3" fill="#3B4247"/><text x="130" y="322" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#C8CDD0">150</text>
+  <circle cx="182" cy="318" r="13" fill="#8C9399" stroke="#555"/>
+  <text x="54" y="274" font-family="var(--f-display)" font-size="16" font-weight="600" fill="#F2F5F7">Buck converter</text>
+  <text x="54" y="290" font-family="var(--f-mono)" font-size="9" fill="#AFC0D6">12 V in → 5 V out</text>
+  <rect x="238" y="268" width="22" height="50" rx="3" fill="#2E8C57"/>
+  <text x="232" y="284" text-anchor="end" font-family="var(--f-mono)" font-size="8.5" fill="#F2F5F7">IN+</text>
+  <text x="232" y="309" text-anchor="end" font-family="var(--f-mono)" font-size="8.5" fill="#F2F5F7">IN−</text>
+  <rect x="86" y="358" width="68" height="22" rx="3" fill="#2E8C57"/>
+  <text x="100" y="352" text-anchor="middle" font-family="var(--f-mono)" font-size="8.5" fill="#F2F5F7">5V</text>
+  <text x="140" y="352" text-anchor="middle" font-family="var(--f-mono)" font-size="8.5" fill="#F2F5F7">GND</text>
+</g>
+
+<!-- MDD3A -->
+<g>
+  <rect x="800" y="300" width="220" height="150" rx="6" fill="#A8302C" stroke="#6A1A17"/>
+  <rect x="800" y="300" width="220" height="150" rx="6" fill="url(#pcbgrid)"/>
+  <rect x="846" y="294" width="58" height="20" rx="3" fill="#2E8C57"/>
+  <text x="860" y="328" text-anchor="middle" font-family="var(--f-mono)" font-size="10" fill="#FFE3DF" font-weight="600">−</text>
+  <text x="890" y="328" text-anchor="middle" font-family="var(--f-mono)" font-size="10" fill="#FFE3DF" font-weight="600">+</text>
+  <text x="912" y="309" font-family="var(--f-mono)" font-size="8.5" fill="#FFE3DF">POWER 12 V</text>
+  <rect x="800" y="328" width="12" height="74" fill="#141414"/>
+  <g font-family="var(--f-mono)" font-size="8.5" fill="#FFE3DF"><text x="818" y="343">GND</text><text x="818" y="368">M1A</text><text x="818" y="393">M1B</text></g>
+  <text x="862" y="388" font-family="var(--f-display)" font-size="22" font-weight="700" fill="#FFF2F0">MDD3A</text>
+  <text x="862" y="404" font-family="var(--f-mono)" font-size="8.5" fill="#FFD0C9">Cytron motor driver</text>
+  <circle id="ledA" cx="870" cy="426" r="5" fill="#4A1210"/><text x="880" y="429" font-family="var(--f-mono)" font-size="8" fill="#FFD0C9">A</text>
+  <circle id="ledB" cx="900" cy="426" r="5" fill="#4A1210"/><text x="910" y="429" font-family="var(--f-mono)" font-size="8" fill="#FFD0C9">B</text>
+  <rect x="998" y="326" width="22" height="50" rx="3" fill="#2E8C57"/>
+  <g font-family="var(--f-mono)" font-size="8.5" fill="#FFE3DF" text-anchor="end"><text x="992" y="343">OUT A</text><text x="992" y="368">OUT B</text></g>
+</g>
+
+<!-- ESP32-S3-DevKitC-1 -->
+<g>
+  <rect x="330" y="560" width="420" height="170" rx="6" fill="#1C1C1F" stroke="#000"/>
+  <rect x="330" y="560" width="420" height="170" rx="6" fill="url(#pcbgrid)"/>
+  <rect x="356" y="606" width="150" height="88" rx="3" fill="#C9CED2" stroke="#8A9196"/>
+  <rect x="356" y="606" width="28" height="88" fill="#1F4F35"/>
+  <path d="M362 614H376V626H362V638H376V650H362V662H376V674H362V686" fill="none" stroke="#D9B44A" stroke-width="1.6"/>
+  <text x="446" y="646" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#3A4045">ESP32-S3</text>
+  <text x="446" y="659" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#3A4045">WROOM-1 N16R8</text>
+  <text x="522" y="640" font-family="var(--f-display)" font-size="20" font-weight="700" fill="#F2F4F6">ESP32-S3-DevKitC-1</text>
+  <text x="524" y="657" font-family="var(--f-mono)" font-size="9" fill="#A8B0B5">door controller · my code</text>
+  <text x="524" y="671" font-family="var(--f-mono)" font-size="9" fill="#A8B0B5">5 V in from the buck</text>
+  <circle id="espLed" cx="700" cy="690" r="5" fill="#333"/>
+  <rect x="726" y="626" width="24" height="18" rx="3" fill="#C2C8CC"/><rect x="726" y="656" width="24" height="18" rx="3" fill="#C2C8CC"/>
+  <text x="338" y="602" font-family="var(--f-mono)" font-size="8" fill="#7E888D">J1</text>
+  <text x="338" y="707" font-family="var(--f-mono)" font-size="8" fill="#7E888D">J3</text>
+  <g id="espPins"></g>
+</g>
+
+<!-- GPS -->
+<g>
+  <rect x="40" y="600" width="200" height="130" rx="6" fill="#16507A" stroke="#0C2C44"/>
+  <rect x="40" y="600" width="200" height="130" rx="6" fill="url(#pcbgrid)"/>
+  <rect x="62" y="622" width="82" height="82" rx="6" fill="#C7B98E" stroke="#8B7E55"/>
+  <rect x="78" y="638" width="50" height="50" rx="3" fill="#D8CEAA"/>
+  <circle cx="103" cy="663" r="6" fill="#B49A4E"/>
+  <circle id="gpsLed" cx="164" cy="714" r="5" fill="#2A3E1E"/><text x="174" y="717" font-family="var(--f-mono)" font-size="8" fill="#BFD2E0">FIX</text>
+  <text x="156" y="628" font-family="var(--f-display)" font-size="15" font-weight="600" fill="#EAF2F8">GPS</text>
+  <text x="156" y="642" font-family="var(--f-mono)" font-size="8.5" fill="#BFD2E0">module</text>
+  <g font-family="var(--f-mono)" font-size="8.5" fill="#EAF2F8" text-anchor="end"><text x="234" y="633">VCC</text><text x="234" y="658">GND</text><text x="234" y="683">TX</text><text x="234" y="708" fill="#7F9AB0">RX</text></g>
+</g>
+
+<!-- PUSH BUTTON -->
+<g id="btnPart" style="cursor:pointer">
+  <rect x="560" y="775" width="70" height="56" rx="5" fill="#1D1F21" stroke="#000"/>
+  <circle id="btnCap" cx="595" cy="803" r="16" fill="#C9332B" stroke="#7A1C17" stroke-width="2"/>
+  <text x="595" y="852" text-anchor="middle" font-family="var(--f-display)" font-size="14" font-weight="600" fill="#E9ECEE">Push button</text>
+  <text x="595" y="866" text-anchor="middle" font-family="var(--f-mono)" font-size="8.5" fill="#91A2A6">click me</text>
+</g>
+
+<!-- COOP WALL + DOOR -->
+<g>
+  <rect x="1060" y="600" width="530" height="240" fill="url(#boards)"/>
+  <rect x="1060" y="600" width="530" height="240" fill="none" stroke="#4A3620"/>
+  <rect x="1100" y="630" width="200" height="186" fill="#130F0B"/>
+  <text x="1200" y="728" text-anchor="middle" font-family="var(--f-mono)" font-size="10" fill="#4A3C2C">inside the coop</text>
+  <rect x="1060" y="604" width="530" height="12" fill="url(#alu)"/><rect x="1060" y="816" width="530" height="12" fill="url(#alu)"/>
+  <!-- door -->
+  <g id="door">
+    <rect x="0" y="612" width="220" height="210" rx="2" fill="url(#ply)" stroke="#8C6B3E"/>
+    <path d="M10 650C70 646 140 655 210 649M10 700C80 704 150 696 210 702M10 760C90 756 140 764 210 758" stroke="#C49C68" fill="none"/>
+    <rect x="40" y="592" width="8" height="22" fill="#7E878C"/><rect x="172" y="592" width="8" height="22" fill="#7E878C"/>
+    <rect x="0" y="580" width="240" height="12" fill="#B9C0C4" stroke="#6E777C"/>
+    <path id="teeth" fill="#B9C0C4" stroke="#6E777C" stroke-width=".6"/>
+    <text x="110" y="800" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#8C6B3E">12 × 12 in plywood door</text>
+  </g>
+  <g id="jamX" opacity="0"><path d="M0 0L18 18M18 0L0 18" stroke="#F06B61" stroke-width="4" stroke-linecap="round"/></g>
+  <!-- motor + pinion -->
+  <rect x="1300" y="500" width="44" height="56" rx="4" fill="#646D72" stroke="#3E4549"/>
+  <rect x="1344" y="510" width="126" height="36" rx="6" fill="#BCC3C7" stroke="#7F878C"/>
+  <path d="M1360 514V542M1372 514V542" stroke="#9AA2A7"/>
+  <rect x="1470" y="514" width="10" height="28" rx="2" fill="#7F878C"/>
+  <text x="1412" y="532" text-anchor="middle" font-family="var(--f-display)" font-size="13" font-weight="600" fill="#2A3034">12 V worm gear motor</text>
+  <rect x="1318" y="552" width="4" height="14" fill="#555"/>
+  <g id="pinion" transform="translate(1320 566)"><circle r="13" fill="none" stroke="#C9A24A" stroke-width="5" stroke-dasharray="3.4 3"/><circle r="5" fill="#C9CED2" stroke="#555"/><path d="M-4 0H4" stroke="#555" stroke-width="2"/></g>
+  <text id="motorTag" x="1344" y="570" font-family="var(--f-mono)" font-size="10" fill="#91A2A6"></text>
+  <!-- limit switches -->
+  <g>
+    <rect x="1064" y="690" width="22" height="50" rx="3" fill="#1D1F21" stroke="#000"/>
+    <rect x="1064" y="712" width="5" height="8" fill="#C9332B"/>
+    <path id="levC" d="M1084 696L1094 716" stroke="#C9CED2" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="1062" y="760" font-family="var(--f-mono)" font-size="9" fill="#F1E4CC">CLOSED</text><text x="1062" y="771" font-family="var(--f-mono)" font-size="9" fill="#F1E4CC">LIMIT</text>
+  </g>
+  <g>
+    <rect x="1546" y="690" width="22" height="50" rx="3" fill="#1D1F21" stroke="#000"/>
+    <rect x="1563" y="712" width="5" height="8" fill="#C9332B"/>
+    <path id="levO" d="M1548 696L1538 716" stroke="#C9CED2" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="1588" y="760" text-anchor="end" font-family="var(--f-mono)" font-size="9" fill="#F1E4CC">OPEN</text><text x="1588" y="771" text-anchor="end" font-family="var(--f-mono)" font-size="9" fill="#F1E4CC">LIMIT</text>
+  </g>
+  <text x="1325" y="866" text-anchor="middle" font-family="var(--f-display)" font-size="15" font-weight="600" fill="#E9ECEE">Door slides sideways: rack and pinion on a U-channel track</text>
+  <text x="1325" y="884" text-anchor="middle" font-family="var(--f-mono)" font-size="9" fill="#91A2A6">mechanism modeled in Onshape · full trip about 11 s</text>
+</g>
+
+<g id="wires"></g>
+<g id="labels"></g>
+</svg>
+      </section>
+      <p class="hint hide-embed">Moving dashes show current flowing. A glowing wire is a GPIO pin that is HIGH. Hover a wire to see what it connects.</p>
+    </div>
+
+    <aside class="col hide-embed">
+      <section class="card">
+        <h2>Door</h2>
+        <div class="state ok" id="stBig">CLOSED</div>
+        <dl class="rows">
+          <dt>Motor</dt><dd id="stMotor">stopped</dd>
+          <dt>Open switch</dt><dd id="stOpen">-</dd>
+          <dt>Closed switch</dt><dd id="stClosed">PRESSED</dd>
+          <dt>Failed tries</dt><dd id="stFails">0</dd>
+          <dt>Locked out</dt><dd id="stLock">-</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h2>Try it</h2>
+        <button class="big" id="bPress">Press the button</button>
+        <div class="btns">
+          <button id="bMorning">Skip to 5:59 a.m.</button>
+          <button id="bEvening">Skip to 5:59 p.m.</button>
+        </div>
+        <h2 style="margin-top:4px">Break something</h2>
+        <div class="btns">
+          <button class="warn" id="bUnplug" aria-pressed="false">Unplug a motor wire</button>
+          <button class="warn" id="bBoth" aria-pressed="false">Short both switches</button>
+        </div>
+        <button id="bPower">Power cycle the ESP32</button>
+        <p class="hint">Unplugging a motor wire is how the jam test was run on the real door: 20 s, a 3 s pause, one retry, then lockout.</p>
+      </section>
+      <section class="card">
+        <h2>Serial monitor</h2>
+        <div class="serial" id="serial" aria-live="off"></div>
+      </section>
+    </aside>
+  </div>
+
+  <section class="card hide-embed">
+    <h2>What the ESP32 does</h2>
+    <ul class="notes">
+      <li><b>Schedule:</b> reads the time from GPS on GPIO 46 (no internet needed), opens at 6 a.m. and closes at 6 p.m. Eastern.</li>
+      <li><b>Driving the motor:</b> GPIO 13 → M1A opens, GPIO 18 → M1B closes, both LOW stops. The MDD3A switches the 12 V motor power.</li>
+      <li><b>Limit switches:</b> wired normally closed on GPIO 6 (open) and GPIO 7 (closed), so a pressed switch, or a cut wire, reads HIGH. The motor stops on the switch it was heading for.</li>
+      <li><b>Jam:</b> if no switch is reached in 20 s, stop, wait 3 s, try once more. A second miss locks the door out until a power cycle.</li>
+      <li><b>Wiring fault:</b> both switches pressed at once is impossible, so it locks out right away.</li>
+      <li><b>Button (GPIO 11):</b> sends the door the other way, even mid-trip. If you close it during the day, the ESP32 won't reopen it until the next morning.</li>
+    </ul>
+    <div class="legend">
+      <span><i style="background:#D23B33"></i>12 V</span><span><i style="background:#EC8A2C"></i>5 V</span><span><i style="background:#FF9E80"></i>3.3 V</span><span><i style="background:#1E2225"></i>Ground</span>
+      <span><i style="background:#E8BE1E"></i>GPIO 13 → M1A</span><span><i style="background:#2F9C55"></i>GPIO 18 → M1B</span>
+      <span><i style="background:#3D8BE0"></i>GPIO 6 open switch</span><span><i style="background:#9B6BD6"></i>GPIO 7 closed switch</span>
+      <span><i style="background:#E05C9F"></i>GPIO 11 button</span><span><i style="background:#1FB5A8"></i>GPS TX → GPIO 46</span>
+    </div>
+    <p class="hint">Simplified for clarity: fuses, connectors and the enclosure are left out. Clock runs 1 minute per second at 1×.</p>
+  </section>
+</div>
+
+<script>
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+if (Q.has('embed')) document.body.classList.add('embed');
+
+// ---------- ESP32 J1 / J3 headers (real DevKitC-1 order) ----------
+const J1 = ['3V3','3V3','RST','4','5','6','7','15','16','17','18','8','3','46','9','10','11','12','13','14','5V','GND'];
+const J3 = ['GND','TX','RX','1','2','42','41','40','39','38','37','36','35','0','45','48','47','21','20','19','GND','GND'];
+const USED = {'3V3#0':1,'6':1,'7':1,'18':1,'46':1,'11':1,'13':1,'5V':1,'GND#21':1,'J3GND#0':1,'J3GND#20':1};
+const pinX = i => 350 + 18 * i;
+(function drawPins(){
+  const g = $('espPins');
+  const add = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); g.appendChild(e); return e; };
+  J1.forEach((n, i) => {
+    const used = USED[n] || USED[n + '#' + i];
+    add('rect', {x: pinX(i) - 4, y: 570, width: 8, height: 8, rx: 1, fill: used ? '#E9C46A' : '#8A8F93'});
+    const t = add('text', {x: pinX(i), y: 592, 'text-anchor': 'middle', 'font-family': 'var(--f-mono)', 'font-size': 7.5, fill: used ? '#F3E3B5' : '#6E777C'});
+    t.textContent = n;
+  });
+  J3.forEach((n, i) => {
+    const used = USED['J3' + n + '#' + i];
+    add('rect', {x: pinX(i) - 4, y: 712, width: 8, height: 8, rx: 1, fill: used ? '#E9C46A' : '#8A8F93'});
+    const t = add('text', {x: pinX(i), y: 707, 'text-anchor': 'middle', 'font-family': 'var(--f-mono)', 'font-size': 7.5, fill: used ? '#F3E3B5' : '#6E777C'});
+    t.textContent = n;
+  });
+})();
+
+// ---------- wires ----------
+const C = {r:'#D23B33', k:'#1E2225', o:'#EC8A2C', l:'#FF9E80', y:'#E8BE1E', g:'#2F9C55', b:'#3D8BE0', p:'#9B6BD6', m:'#E05C9F', t:'#1FB5A8', w:'#E6E6E6', n:'#8A5A2B'};
+const W = [
+  {id:'pvp', c:'r', w:4, pts:[[292,98],[340,98]], tip:'Solar + → charge controller PV+'},
+  {id:'pvn', c:'k', w:4, pts:[[292,124],[340,124]], tip:'Solar − → charge controller PV−'},
+  {id:'chp', c:'r', w:5, pts:[[560,98],[610,98]], tip:'Charge controller BAT+ → battery +', lbl:['12 V',572,90]},
+  {id:'chn', c:'k', w:5, pts:[[560,124],[610,124]], tip:'Charge controller BAT− → battery −'},
+  {id:'bkp', c:'r', w:4, pts:[[680,194],[680,225],[300,225],[300,280],[260,280]], tip:'Battery + → buck IN+ (12 V)', lbl:['12 V',420,218]},
+  {id:'bkn', c:'k', w:4, pts:[[772,194],[772,236],[312,236],[312,305],[260,305]], tip:'Battery − → buck IN−'},
+  {id:'mdp', c:'r', w:5, pts:[[702,194],[702,262],[890,262],[890,294]], tip:'Battery + → MDD3A power + (12 V motor branch)', lbl:['12 V motor',898,284]},
+  {id:'mdn', c:'k', w:5, pts:[[792,194],[792,250],[860,250],[860,294]], tip:'Battery − → MDD3A power −'},
+  {id:'v5',  c:'o', w:4, pts:[[100,380],[100,470],[710,470],[710,574]], tip:'Buck 5 V → ESP32 5V pin', lbl:['5 V',180,463]},
+  {id:'g5',  c:'k', w:4, pts:[[140,380],[140,460],[728,460],[728,574]], tip:'Buck GND → ESP32 GND'},
+  {id:'mg',  c:'k', w:3, pts:[[800,340],[782,340],[782,460],[728,460]], tip:'MDD3A GND → ESP32 GND (common ground)', dot:[728,460]},
+  {id:'m1a', c:'y', w:3, pts:[[674,574],[674,530],[750,530],[750,365],[800,365]], tip:'ESP32 GPIO 13 → MDD3A M1A (HIGH = open)', lbl:['GPIO 13',690,420]},
+  {id:'m1b', c:'g', w:3, pts:[[530,574],[530,540],[762,540],[762,390],[800,390]], tip:'ESP32 GPIO 18 → MDD3A M1B (HIGH = close)', lbl:['GPIO 18',600,536]},
+  {id:'mta', c:'w', w:4, pts:[[1020,341],[1490,341],[1490,522],[1480,522]], tip:'MDD3A OUT A → motor lead', lbl:['motor',1150,334]},
+  {id:'mtb', c:'n', w:4, pts:[[1020,366],[1502,366],[1502,536],[1480,536]], tip:'MDD3A OUT B → motor lead'},
+  {id:'g33', c:'l', w:3, pts:[[350,574],[350,545],[280,545],[280,630],[240,630]], tip:'ESP32 3V3 → GPS VCC', lbl:['3.3 V',262,560]},
+  {id:'ggn', c:'k', w:3, pts:[[240,655],[292,655],[292,752],[350,752],[350,716]], tip:'GPS GND → ESP32 GND'},
+  {id:'gtx', c:'t', w:3, pts:[[240,680],[304,680],[304,555],[584,555],[584,574]], tip:'GPS TX → ESP32 GPIO 46 (time, 9600 baud)', lbl:['GPIO 46',470,550], data:true},
+  {id:'btn', c:'m', w:3, pts:[[615,775],[615,765],[776,765],[776,548],[638,548],[638,574]], tip:'Button → ESP32 GPIO 11 (pull-up, LOW = pressed)', lbl:['GPIO 11',700,760]},
+  {id:'bgn', c:'k', w:3, pts:[[575,775],[575,752],[710,752],[710,716]], tip:'Button → ESP32 GND'},
+  {id:'swo', c:'b', w:3, pts:[[440,574],[440,500],[1590,500],[1590,705],[1568,705]], tip:'Open limit switch NC → ESP32 GPIO 6', lbl:['GPIO 6 · open limit',1180,494]},
+  {id:'swc', c:'p', w:3, pts:[[458,574],[458,512],[1046,512],[1046,705],[1064,705]], tip:'Closed limit switch NC → ESP32 GPIO 7', lbl:['GPIO 7 · closed limit',880,526]},
+  {id:'sgc', c:'k', w:3, pts:[[782,460],[1032,460],[1032,725],[1064,725]], tip:'Closed limit switch COM → ground'},
+  {id:'sgo', c:'k', w:3, pts:[[1032,460],[1580,460],[1580,725],[1568,725]], tip:'Open limit switch COM → ground', dot:[1032,460]},
+];
+const wireEls = {};
+(function drawWires(){
+  const g = $('wires'), lg = $('labels');
+  for (const w of W) {
+    const d = 'M' + w.pts.map(p => p.join(' ')).join('L');
+    const grp = document.createElementNS(NS, 'g');
+    grp.setAttribute('class', 'wire' + (w.data ? ' data' : ''));
+    const mk = (cls, sw, stroke) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); p.setAttribute('stroke-width', sw); if (stroke) p.setAttribute('stroke', stroke); grp.appendChild(p); return p; };
+    mk('halo', w.w + 10, C[w.c]);
+    mk('casing', w.w + 2.6);
+    mk('core', w.w, C[w.c]);
+    const flow = mk('flow', Math.max(2, w.w - 1.5));
+    const title = document.createElementNS(NS, 'title'); title.textContent = w.tip; grp.appendChild(title);
+    g.appendChild(grp);
+    wireEls[w.id] = {g: grp, flow};
+    if (w.dot) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', w.dot[0]); c.setAttribute('cy', w.dot[1]); c.setAttribute('r', 4.5); c.setAttribute('fill', '#9AA3A8'); g.appendChild(c); }
+    if (w.lbl) { const t = document.createElementNS(NS, 'text'); t.setAttribute('x', w.lbl[1]); t.setAttribute('y', w.lbl[2]); t.setAttribute('class', 'wlabel'); t.textContent = w.lbl[0]; lg.appendChild(t); }
+  }
+})();
+(function drawTeeth(){
+  let d = '';
+  for (let x = 2; x < 238; x += 7) d += `M${x} 580L${x + 2} 574H${x + 4}L${x + 6} 580`;
+  $('teeth').setAttribute('d', d);
+})();
+
+// ---------- firmware model (mirrors main.cpp) ----------
+const OPEN_HOUR = 6, CLOSE_HOUR = 18, TIMEOUT = 20000, RETRY = 3000, MAX_FAILS = 2, LOOP_MS = 20;
+const TRIP_S = 11, CLOCK_RATE = 60; // 1 simulated minute per second
+let S;
+function boot(todSec, keepDoor) {
+  const p = keepDoor && S ? S.p : 0;
+  const tod = todSec != null ? todSec : (S ? S.tod : 0);
+  const faults = S ? {unplug: S.unplug, both: S.both} : {unplug: false, both: false};
+  S = {ms: 0, tod, p, angle: S ? S.angle : 0,
+       doorState: 'CLOSED', motor: 0, motorStart: 0, lastBtn: false, owner: false, fails: 0, locked: false,
+       lastHour: -1, pauseUntil: 0, retryDir: 0, btnUntil: -1, lastPrint: -1000, nextLoop: 0,
+       unplug: faults.unplug, both: faults.both, log: []};
+  out('ESP32 STARTED!', 'evt');
+}
+const hour = () => Math.floor(S.tod / 3600) % 24;
+const openPressed = () => S.both || S.p >= 0.999;
+const closedPressed = () => S.both || S.p <= 0.001;
+const btnPressed = () => S.ms < S.btnUntil;
+function stopMotor() { S.motor = 0; }
+function conflicting() { if (!(openPressed() && closedPressed())) return false; stopMotor(); S.locked = true; return true; }
+function openDoor() {
+  if (conflicting()) return;
+  if (openPressed()) { stopMotor(); S.doorState = 'OPEN'; return; }
+  S.doorState = 'OPENING'; S.motor = 1; S.motorStart = S.ms;
+}
+function closeDoor() {
+  if (conflicting()) return;
+  if (closedPressed()) { stopMotor(); S.doorState = 'CLOSED'; return; }
+  S.doorState = 'CLOSING'; S.motor = -1; S.motorStart = S.ms;
+}
+function checkLimits() {
+  const ro = S.motor === 1 && openPressed(), rc = S.motor === -1 && closedPressed();
+  if (ro || rc) { stopMotor(); S.doorState = ro ? 'OPEN' : 'CLOSED'; S.fails = 0; }
+}
+function checkTimeout() {
+  if (S.motor === 0 || S.ms - S.motorStart < TIMEOUT) return;
+  const wasOpening = S.motor === 1;
+  out(wasOpening ? 'ERROR: issue while opening' : 'ERROR: issue while closing', 'err');
+  stopMotor(); S.fails++;
+  if (S.fails >= MAX_FAILS) { S.locked = true; out('ERROR: door locked out, needs repair', 'err'); return; }
+  S.pauseUntil = S.ms + RETRY; S.retryDir = wasOpening ? 1 : -1; // delay(RETRY_PAUSE_MS) blocks the loop
+}
+function checkButton() {
+  const pressed = btnPressed(), just = pressed && !S.lastBtn;
+  S.lastBtn = pressed;
+  if (!just || S.locked) return;
+  if (S.doorState === 'CLOSED' || S.doorState === 'CLOSING') { S.owner = false; openDoor(); }
+  else { S.owner = true; closeDoor(); }
+}
+function checkSchedule(h) {
+  if (h === S.lastHour) return;
+  S.lastHour = h;
+  if (h === OPEN_HOUR) S.owner = false;
+  if (h === CLOSE_HOUR && !S.locked) closeDoor();
+}
+function checkShouldOpen(h) {
+  const day = h >= OPEN_HOUR && h < CLOSE_HOUR;
+  if (day && S.doorState === 'CLOSED' && !S.owner && !S.locked) openDoor();
+}
+function fwLoop() {
+  if (S.pauseUntil) {
+    if (S.ms < S.pauseUntil) return;
+    S.pauseUntil = 0; S.retryDir === 1 ? openDoor() : closeDoor();
+  }
+  const h = hour();
+  if (conflicting()) { S.lastBtn = btnPressed(); printStatus(); return; }
+  checkLimits(); checkTimeout(); checkButton(); checkSchedule(h); checkShouldOpen(h); printStatus();
+}
+const fmt = (sec, withS) => { sec = Math.floor(sec) % 86400; const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (withS ? ':' + String(s).padStart(2, '0') : ''); };
+function printStatus() {
+  if (S.ms - S.lastPrint < 1000) return;
+  S.lastPrint = S.ms;
+  out('GPS time: ' + fmt(S.tod, true) + ' Eastern');
+  out(`hour=${hour()}  door=${S.doorState}  open_limit_switch=${openPressed() ? 'PRESSED' : '-'}  closed_limit_switch=${closedPressed() ? 'PRESSED' : '-'}  manual_button=${btnPressed() ? 'PRESSED' : '-'}  locked_out=${S.locked ? 'YES' : '-'}`);
+}
+function out(text, cls) { if (S) { S.log.push([text, cls || '']); if (S.log.length > 160) S.log.splice(0, S.log.length - 160); } }
+
+function step(dtMs) {
+  S.ms += dtMs;
+  S.tod = (S.tod + dtMs / 1000 * CLOCK_RATE) % 86400;
+  if (S.motor !== 0 && !S.unplug) {
+    S.p = Math.min(1, Math.max(0, S.p + S.motor * dtMs / 1000 / TRIP_S));
+    S.angle += S.motor * dtMs * 0.33;
+  }
+  while (S.nextLoop <= S.ms) { fwLoop(); S.nextLoop += LOOP_MS; }
+}
+
+// ---------- render ----------
+const DOOR_X0 = 1090, TRAVEL = 230;
+function setWire(id, cls) {
+  const e = wireEls[id]; if (!e) return;
+  e.g.classList.toggle('on', !!cls.on); e.g.classList.toggle('flowing', !!cls.flow);
+  e.g.classList.toggle('dead', !!cls.dead); e.g.classList.toggle('dim', !!cls.dim);
+  e.flow.style.strokeDashoffset = String(-(S.ms / (cls.fast ? 22 : 45)) % 1000);
+}
+let lastLogLen = -1;
+function render() {
+  const h = hour(), day = h >= OPEN_HOUR && h < CLOSE_HOUR;
+  const sunUp = (S.tod / 3600) >= 6.5 && (S.tod / 3600) < 17.5;
+  const run = S.motor !== 0, moving = run && !S.unplug;
+  const op = openPressed(), cp = closedPressed(), bp = btnPressed();
+  // wires
+  ['pvp','pvn','chp','chn'].forEach(id => setWire(id, {flow: sunUp && id !== 'pvn' && id !== 'chn', dim: !sunUp}));
+  ['bkp','v5','g33'].forEach(id => setWire(id, {flow: true}));
+  ['bkn','g5','mg','ggn','bgn','sgc','sgo','mdn'].forEach(id => setWire(id, {}));
+  setWire('mdp', {flow: moving, fast: true});
+  setWire('m1a', {on: S.motor === 1});
+  setWire('m1b', {on: S.motor === -1});
+  setWire('mta', {flow: moving, fast: true, dead: S.unplug});
+  setWire('mtb', {flow: moving, fast: true});
+  setWire('gtx', {flow: true});
+  setWire('btn', {on: bp});
+  setWire('swo', {on: op});
+  setWire('swc', {on: cp});
+  // door, rack, pinion, levers
+  const x = DOOR_X0 + TRAVEL * S.p;
+  $('door').setAttribute('transform', `translate(${x} 0)`);
+  $('pinion').setAttribute('transform', `translate(1320 566) rotate(${S.angle})`);
+  $('levC').setAttribute('d', cp ? 'M1084 696L1089 717' : 'M1084 696L1096 714');
+  $('levO').setAttribute('d', op ? 'M1548 696L1543 717' : 'M1548 696L1536 714');
+  const jx = S.motor === 1 ? x + 222 : x - 20;
+  $('jamX').setAttribute('transform', `translate(${jx} 700)`);
+  $('jamX').setAttribute('opacity', run && S.unplug ? 1 : 0);
+  $('motorTag').textContent = moving ? (S.motor === 1 ? 'turning: opening' : 'turning: closing') : run ? 'no power: wire unplugged' : S.pauseUntil ? 'waiting 3 s to retry' : '';
+  $('motorTag').setAttribute('fill', run && S.unplug ? '#F06B61' : '#E6A43C');
+  // leds
+  $('sun').setAttribute('opacity', sunUp ? 1 : 0);
+  $('chgLed').setAttribute('fill', sunUp ? '#5DDB7A' : '#3A2A12');
+  $('ledA').setAttribute('fill', S.motor === 1 ? '#FF5040' : '#4A1210');
+  $('ledB').setAttribute('fill', S.motor === -1 ? '#FF5040' : '#4A1210');
+  $('gpsLed').setAttribute('fill', (S.ms % 1000) < 120 ? '#8CFF6A' : '#2A3E1E');
+  $('espLed').setAttribute('fill', S.locked ? ((S.ms % 600) < 300 ? '#FF4A3A' : '#3A1210') : '#3AA0FF');
+  $('btnCap').setAttribute('r', bp ? 13 : 16);
+  // readout in drawing
+  const st = S.locked ? 'LOCKED OUT' : S.doorState;
+  $('rdTime').textContent = fmt(S.tod) + (day ? '  day' : '  night');
+  $('rdState').textContent = st;
+  $('rdState').setAttribute('fill', S.locked ? '#F06B61' : run ? '#E6A43C' : '#5DBB84');
+  $('rdL1').textContent = `M1A (GPIO 13) ${S.motor === 1 ? 'HIGH' : 'LOW '}   M1B (GPIO 18) ${S.motor === -1 ? 'HIGH' : 'LOW'}`;
+  $('rdL2').textContent = `open switch ${op ? 'PRESSED' : '-      '}   closed switch ${cp ? 'PRESSED' : '-'}`;
+  $('rdL3').textContent = `failed tries ${S.fails}   locked out ${S.locked ? 'YES' : '-'}` + (S.owner ? '   owner closed' : '');
+  // side panel
+  $('clk').textContent = fmt(S.tod);
+  $('sunTxt').textContent = day ? 'day: door should be open' : 'night: door should be closed';
+  const big = $('stBig'); big.textContent = st; big.className = 'state ' + (S.locked ? 'lock' : run ? 'moving' : 'ok');
+  $('stMotor').textContent = moving ? (S.motor === 1 ? 'opening (M1A HIGH)' : 'closing (M1B HIGH)') : run ? 'driven, but no power reaches it' : S.pauseUntil ? 'stopped, retrying in 3 s' : 'stopped';
+  $('stOpen').textContent = op ? 'PRESSED' : '-';
+  $('stClosed').textContent = cp ? 'PRESSED' : '-';
+  $('stFails').textContent = S.fails;
+  $('stLock').textContent = S.locked ? 'YES: power cycle to reset' : '-';
+  if (S.log.length !== lastLogLen || S.log.length === 160) {
+    lastLogLen = S.log.length;
+    const el = $('serial');
+    el.innerHTML = S.log.map(([t, c]) => c ? `<span class="${c}">${t}</span>` : t).join('\n');
+    el.scrollTop = el.scrollHeight;
+  }
+}
+
+// ---------- controls ----------
+let speed = 1;
+const parseTod = s => { const [h, m, sec] = s.split(':').map(Number); return h * 3600 + (m || 0) * 60 + (sec || 0); };
+boot(Q.has('start') ? parseTod(Q.get('start')) : parseTod('05:58:30'));
+function press() { S.btnUntil = S.ms + 200; }
+$('bPress').onclick = press;
+$('btnPart').onclick = press;
+$('bMorning').onclick = () => { S.tod = parseTod('05:59:00'); };
+$('bEvening').onclick = () => { S.tod = parseTod('17:59:00'); };
+$('bUnplug').onclick = e => { S.unplug = !S.unplug; e.currentTarget.setAttribute('aria-pressed', S.unplug); out(S.unplug ? '(motor wire unplugged)' : '(motor wire plugged back in)', 'evt'); };
+$('bBoth').onclick = e => { S.both = !S.both; e.currentTarget.setAttribute('aria-pressed', S.both); out(S.both ? '(both switch wires shorted)' : '(switch wiring fixed)', 'evt'); };
+$('bPower').onclick = () => { out('(power cycled)', 'evt'); boot(null, true); };
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => {
+  speed = Number(b.dataset.speed);
+  document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+// Capture mode for the README recording: ?at=SECONDS&speed=N&press=T1,T2&evening=T
+if (Q.has('at')) {
+  const sp = Number(Q.get('speed') || 1), at = Number(Q.get('at'));
+  if (Q.has('unplug')) S.unplug = true;
+  if (Q.has('both')) S.both = true;
+  const presses = (Q.get('press') || '').split(',').filter(Boolean).map(Number);
+  const evening = Q.has('evening') ? Number(Q.get('evening')) : null;
+  let t = 0; const dt = 0.02;
+  while (t < at - 1e-9) {
+    for (const pt of presses) if (pt >= t && pt < t + dt) press();
+    if (evening != null && evening >= t && evening < t + dt) S.tod = parseTod('17:59:50');
+    step(dt * 1000 * sp); t += dt;
+  }
+  render();
+} else {
+  let last = performance.now();
+  (function frame(now) {
+    const dt = Math.min(100, now - last); last = now;
+    if (speed > 0) { let rem = dt * speed; while (rem > 0) { const d = Math.min(20, rem); step(d); rem -= d; } }
+    render();
+    requestAnimationFrame(frame);
+  })(last);
+}
+</script>
+</body>
+</html>

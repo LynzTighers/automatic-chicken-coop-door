@@ -1,5 +1,9 @@
 # Automatic Chicken Coop Door
 
+<a href="https://lynztighers.github.io/automatic-chicken-coop-door/"><img src="media/gifs/wiring-sim.gif" width="100%" alt="Simulator of the ESP32 wiring: the door opens at 6 a.m., then the button closes it, with the motor and switch wires lighting up"></a>
+
+**[Try the live wiring simulator](https://lynztighers.github.io/automatic-chicken-coop-door/)**: press the button, skip to 6 p.m., unplug a motor wire and watch the jam lockout. It runs the same rules as the firmware.
+
 A solar-powered coop door that opens and closes on a GPS schedule, closes when a camera sees a predator, and can be watched and controlled from a website.
 
 Senior capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller (control logic, wiring, GPS timekeeping and their tests) and modeled the door mechanism in Onshape.**
@@ -151,7 +155,7 @@ A worm gear motor turns a pinion along a gear rack to slide the 12 × 12 in door
 
 ```
 firmware/esp32/   ESP32-S3 controller (PlatformIO)
-docs/             Final presentation (PDF)
+docs/             Live wiring simulator (index.html) and final presentation (PDF)
 media/photos/     Build and test photos
 media/gifs/       Door moving, CAD model
 ```
