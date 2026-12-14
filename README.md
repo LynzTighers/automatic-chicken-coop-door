@@ -6,7 +6,7 @@
 
 A solar-powered coop door that opens and closes on a GPS schedule, closes when a camera sees a predator, and can be watched and controlled from a website.
 
-Senior capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller (control logic, wiring, GPS timekeeping and their tests) and modeled the door mechanism in Onshape.**
+Capstone project, Electrical and Computer Engineering, The Ohio State University (Fall 2026). Built by a team of four. **I designed and built the ESP32 controller (control logic, wiring, GPS timekeeping and their tests) and modeled the door mechanism in Onshape.**
 
 **Live dashboard:** [chicken-coop-observation.vercel.app](https://chicken-coop-observation.vercel.app/)
 **Final presentation:** [docs/final-presentation.pdf](docs/final-presentation.pdf) (45 slides: wiring, control logic, power, mechanical, AI, tests)
