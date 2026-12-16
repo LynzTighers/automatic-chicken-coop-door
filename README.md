@@ -41,7 +41,7 @@ Camera → Raspberry Pi (AI) ──► website
 
 The work is split between two boards on purpose:
 - **ESP32-S3 (my part):** the only board that moves the motor. It runs the schedule, reads the limit switches and button, and handles jams.
-- **Raspberry Pi (a teammate's part):** runs the camera, the predator-detection AI and the website connection. It can ask the ESP32 to close, but the ESP32 decides.
+- **Raspberry Pi (team part):** runs the camera, the predator-detection AI and the website connection. It can ask the ESP32 to close, but the ESP32 decides.
 
 **If the Pi, the Wi-Fi or the website fails, the door keeps working on its own.**
 
@@ -109,30 +109,58 @@ Board: ESP32-S3-DevKitC-1 N16R8. Signal pins are 3.3 V only.
 | **Motor direction** | The motor leads were reversed relative to the code. | Swapped the two motor driver pins in the firmware instead of rewiring. | Correct direction with no rewiring. Next time: check direction before mounting. |
 | **GPS indoors** | The GPS module can't see satellites inside the lab. | Tested the schedule outdoors, and added a fake clock (`TEST_HOUR`) for indoor demos. | Schedule verified outside; demos work anywhere. |
 
-## The AI and the website (a teammate's work)
+## Team work: predator-detection AI and web app
 
-> **This part isn't mine.** The predator-detection AI, the Raspberry Pi software and the website were built by a teammate, who owns that code and keeps it in a private repository. I describe it here because it's part of how the whole system works. The dashboard above is public.
+Beyond the door controller, our team's system has a camera that tells chickens from predators and a web app to watch and control the door. This section covers the team's work as a whole. The source code is in a private repository; the [dashboard](https://chicken-coop-observation.vercel.app/) is public and shows "Pi offline" when the prototype is unplugged.
 
 <p>
-  <img src="media/photos/dashboard-chicken-detection.jpg" width="49%" alt="Dashboard showing the live camera with a chicken detected and the door status">
+  <img src="media/photos/dashboard-chicken-detection.jpg" width="49%" alt="Dashboard showing the live camera with a chicken in a green box and the door status">
   <img src="media/photos/door-and-dashboard.jpg" width="49%" alt="The dashboard on a laptop next to the prototype door">
 </p>
+<p>
+  <img src="media/photos/dashboard-skunk-detection.jpg" width="49%" alt="Dashboard showing a skunk picture in a red box with a predator alert">
+</p>
 
-**From camera to door:**
+*Green box: an animal was detected. Red box: a predator that scored high enough to close the door. From the December 8 lab demo, using animal pictures.*
+
+### From camera to door
+
 1. A USB camera sends images to the Raspberry Pi.
-2. An object-detection model (ONNX, eight animal classes) finds animals and scores how sure it is.
-3. A policy checks the score against a threshold and makes sure the image is fresh.
-4. If it's a predator, the Pi asks the ESP32 to close the door.
-5. Detections, camera images and door status go to the website (Flask and SQLite on the Pi, React dashboard on Vercel).
+2. An object-detection model (ONNX, eight animal classes, 416 × 416 input) finds animals and scores how sure it is.
+3. A policy decides whether the detection counts: the score must pass that animal's threshold, the image must be fresh, and it must be daytime.
+4. If it's a predator, the Pi asks the ESP32 to close the door. Close requests always win over open requests.
+5. If the camera data goes missing or gets too old, the hold is released and the ESP32 goes back to its schedule.
+6. Detections, camera images and door status go to the web app (Flask and SQLite on the Pi, React dashboard on Vercel).
 
-**Results the team recorded:**
+### Web app features
 
-| Check | Result |
+| Feature | What it does |
 |---|---|
-| Speed on the Pi | 0.34 s per image (95th percentile) |
-| Skunk photo, close and release | 39 of 39 correct |
-| Wrong close requests: blank / chicken / people photos | 1 of 39 / 0 of 39 / 0 of 39 |
-| Live system, Dec 8 | Dashboard received live camera data |
+| **Live camera** | Shows the coop entrance with detection boxes; falls back to the last saved image when the Pi is offline |
+| **Door controls** | Open, close, or go back to automatic control from a phone or laptop |
+| **Door status** | Open, closed, opening, closing, unknown or error, based on the limit switches rather than on what was requested |
+| **Predator alert** | Names the animal when a detection passes the threshold |
+| **Event history** | Recent activity with saved camera snapshots |
+| **Daily schedule** | Dawn and dusk reference times for Columbus, Ohio |
+
+Door status came back from the ESP32 to the Pi over Bluetooth in the capstone build. A reading older than 5 seconds shows as unknown instead of a stale answer.
+
+### Choosing the model
+
+The team trained a newer model and compared it with the current one (v6) on the same saved images. The newer one was better at naming wildlife, but it missed more skunks and closed the door by mistake more often, so **v6 stayed**.
+
+| Same saved-image tests | v6 (kept) | Newer model |
+|---|---|---|
+| Training images | 417 | 486 |
+| Skunk photo: correct close and release | **39 of 39** | 36 of 39 |
+| Blank photo: wrong close | **1 of 39** | 7 of 39 |
+| Chicken photo: wrong close | **0 of 39** | 3 of 39 |
+| People photos: wrong close | **0 of 39** | 2 of 39 |
+| Wildlife photos: right species and box | 14 of 59 | **28 of 59** |
+
+Speed on the Pi: 0.34 s per image (95th percentile). On December 8 the dashboard showed live camera images and ESP32 feedback together.
+
+**Limits:** these tests used saved photos and pictures held up to the camera in the lab, not live animals at the coop. Next would be retraining on images from the real coop, including night and snow.
 
 ## Mechanical design
 
